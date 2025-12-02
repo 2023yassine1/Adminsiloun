@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة تحكم المدير - Molino Admin</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <style>
+        body { font-family: 'Cairo', sans-serif; background-color: #f8fafc; }
+        .loader { border: 3px solid #f3f3f3; border-top: 3px solid #3b82f6; border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <div id="auth-check" class="fixed inset-0 bg-slate-900 z-50 flex flex-col items-center justify-center text-white">
+        <span class="loader mb-4"></span>
+        <p>جاري التحقق من صلاحيات المدير...</p>
+        <div id="login-container" class="hidden mt-4 w-full max-w-sm p-6 bg-white rounded-lg text-slate-800">
+            <h3 class="font-bold text-center mb-4">دخول المدير</h3>
+            <form id="adminLoginForm" class="space-y-3">
+                <input type="email" id="adminEmail" placeholder="Email" class="w-full p-2 border rounded" required>
+                <input type="password" id="adminPass" placeholder="Password" class="w-full p-2 border rounded" required>
+                <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded font-bold hover:bg-blue-700">دخول</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="admin-view" class="hidden min-h-screen flex flex-col">
+        
+        <header class="bg-slate-800 text-white shadow-lg sticky top-0 z-40">
+            <div class="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                    <i class="fa-solid fa-user-shield text-yellow-400 text-2xl"></i>
+                    <div>
+                        <h1 class="text-xl font-bold">لوحة المدير</h1>
+                        <p class="text-xs text-slate-400">إدارة المستخدمين والسجلات</p>
+                    </div>
+                </div>
+                <button onclick="logout()" class="bg-red-500 hover:bg-red-600 px-4 py-2 rounded-lg text-sm font-bold transition">
+                    <i class="fa-solid fa-right-from-bracket ml-2"></i> خروج
+                </button>
+            </div>
+        </header>
+
+        <main class="flex-1 max-w-7xl mx-auto w-full p-6">
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="bg-white p-6 rounded-xl shadow-sm border-r-4 border-blue-500">
+                    <h3 class="text-gray-500 text-sm font-bold">عدد المستخدمين</h3>
+                    <p class="text-3xl font-bold text-slate-800" id="total-users">0</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-sm border-r-4 border-green-500">
+                    <h3 class="text-gray-500 text-sm font-bold">تقارير محفوظة</h3>
+                    <p class="text-3xl font-bold text-slate-800" id="total-reports">0</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-sm border-r-4 border-purple-500">
+                    <h3 class="text-gray-500 text-sm font-bold">تاريخ اليوم</h3>
+                    <p class="text-xl font-bold text-slate-800" dir="ltr" id="current-date">--</p>
+                </div>
+            </div>
+
+            <h2 class="text-2xl font-bold mb-6 text-slate-700 border-b pb-2">
+                <i class="fa-solid fa-users text-blue-600 ml-2"></i> الموظفين
+            </h2>
+            
+            <div id="users-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div class="col-span-full text-center py-10">
+                    <span class="loader"></span> جاري تحميل البيانات...
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <div id="detailsModal" class="fixed inset-0 bg-black/70 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl w-full max-w-5xl h-[90vh] flex flex-col shadow-2xl animate-[fadeIn_0.3s_ease-out]">
+            
+            <div class="p-6 border-b flex justify-between items-center bg-slate-50 rounded-t-2xl">
+                <div>
+                    <h3 class="text-xl font-bold text-slate-800" id="modal-user-name">اسم المستخدم</h3>
+                    <p class="text-sm text-gray-500" id="modal-user-phone">...</p>
+                </div>
+                <button onclick="closeModal()" class="bg-slate-200 hover:bg-red-100 hover:text-red-600 w-10 h-10 rounded-full flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            
+            <div class="flex-1 overflow-y-auto p-6 bg-slate-100">
+                <div id="user-history-container" class="space-y-4">
+                    </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- إعدادات Firebase (نفس إعدادات التطبيق الأصلي) ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyCXeIS89Cd0DKz7BTsIfQDr3Ckb544dR8k",
+            authDomain: "siloun.firebaseapp.com",
+            databaseURL: "https://siloun-default-rtdb.firebaseio.com",
+            projectId: "siloun",
+            storageBucket: "siloun.firebasestorage.app",
+            messagingSenderId: "111587591132",
+            appId: "1:111587591132:web:0b7e481138e8885076c519"
+        };
+        
+        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.database();
+
+        const ADMIN_EMAIL = 'koreanarabione@gmail.com';
+
+        // --- المنطق البرمجي ---
+
+        // 1. التحقق من صلاحية الأدمن
+        auth.onAuthStateChanged(user => {
+            const authDiv = document.getElementById('auth-check');
+            const loginContainer = document.getElementById('login-container');
+            
+            if (user) {
+                if (user.email === ADMIN_EMAIL) {
+                    authDiv.classList.add('hidden');
+                    document.getElementById('admin-view').classList.remove('hidden');
+                    loadAdminData();
+                } else {
+                    alert("عذراً، هذه الصفحة مخصصة للمدير فقط.");
+                    auth.signOut();
+                    loginContainer.classList.remove('hidden');
+                }
+            } else {
+                // إظهار فورم تسجيل الدخول إذا لم يكن مسجلاً
+                document.querySelector('p').style.display = 'none';
+                document.querySelector('.loader').style.display = 'none';
+                loginContainer.classList.remove('hidden');
+            }
+        });
+
+        // تسجيل الدخول اليدوي من صفحة الأدمن
+        document.getElementById('adminLoginForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const email = document.getElementById('adminEmail').value;
+            const pass = document.getElementById('adminPass').value;
+            auth.signInWithEmailAndPassword(email, pass).catch(err => alert(err.message));
+        });
+
+        function logout() {
+            auth.signOut().then(() => location.reload());
+        }
+
+        // 2. تحميل البيانات
+        async function loadAdminData() {
+            document.getElementById('current-date').textContent = new Date().toLocaleDateString('en-GB');
+
+            try {
+                // جلب كل البيانات مرة واحدة لترتيبها
+                // ملاحظة: في قواعد البيانات الكبيرة جداً يفضل الجلب المنفصل، لكن هنا البيانات نصية وخفيفة
+                const usersRef = await db.ref('molino_app_data/users').once('value'); // البروفايلات
+                const historyRef = await db.ref('molino_app_data/history').once('value'); // السجلات
+
+                const usersData = usersRef.val() || {};
+                const historyData = historyRef.val() || {};
+
+                renderUsersGrid(usersData, historyData);
+
+            } catch (error) {
+                console.error(error);
+                alert("حدث خطأ أثناء تحميل البيانات: " + error.message);
+            }
+        }
+
+        function renderUsersGrid(usersData, historyData) {
+            const grid = document.getElementById('users-grid');
+            grid.innerHTML = '';
+
+            // جمع كل المعرفات (UIDs) الموجودة سواء في المستخدمين أو السجلات
+            const allUIDs = new Set([...Object.keys(usersData), ...Object.keys(historyData)]);
+            
+            let totalUsersCount = 0;
+            let totalReportsCount = 0;
+
+            if (allUIDs.size === 0) {
+                grid.innerHTML = '<div class="col-span-full text-center text-gray-500 py-10">لا يوجد مستخدمين مسجلين بعد.</div>';
+                return;
+            }
+
+            allUIDs.forEach(uid => {
+                totalUsersCount++;
+                const profile = (usersData[uid] && usersData[uid].profile) ? usersData[uid].profile : {};
+                const userHistory = historyData[uid] || {};
+                const reportsCount = Object.keys(userHistory).length;
+                totalReportsCount += reportsCount;
+
+                // البيانات الافتراضية إذا لم يكمل الملف الشخصي
+                const fullName = (profile.firstName && profile.lastName) 
+                    ? `${profile.firstName} ${profile.lastName}` 
+                    : (profile.firstName || 'مستخدم غير معروف');
+                
+                const phone = profile.phone || 'غير مسجل';
+                const lastActive = profile.updatedAt ? new Date(profile.updatedAt).toLocaleDateString('ar-EG') : 'غير معروف';
+
+                const cardHTML = `
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden hover:shadow-md transition group">
+                    <div class="p-6">
+                        <div class="flex items-start justify-between">
+                            <div class="flex items-center gap-4">
+                                <div class="bg-blue-100 text-blue-600 w-12 h-12 rounded-full flex items-center justify-center text-xl font-bold">
+                                    ${fullName.charAt(0).toUpperCase()}
+                                </div>
+                                <div>
+                                    <h3 class="font-bold text-lg text-slate-800">${fullName}</h3>
+                                    <p class="text-sm text-gray-500 flex items-center gap-1">
+                                        <i class="fa-solid fa-phone text-xs"></i> <span dir="ltr">${phone}</span>
+                                    </p>
+                                </div>
+                            </div>
+                            ${reportsCount > 0 ? '<span class="bg-green-100 text-green-700 text-xs px-2 py-1 rounded-full font-bold">نشط</span>' : '<span class="bg-gray-100 text-gray-500 text-xs px-2 py-1 rounded-full">جديد</span>'}
+                        </div>
+                        
+                        <div class="mt-6 flex justify-between items-center text-sm text-slate-600 bg-slate-50 p-3 rounded-lg">
+                            <div class="text-center">
+                                <span class="block font-bold text-lg text-blue-600">${reportsCount}</span>
+                                <span class="text-xs">تقارير</span>
+                            </div>
+                            <div class="h-8 w-px bg-slate-300"></div>
+                            <div class="text-center">
+                                <span class="block font-bold text-lg text-slate-700 text-xs pt-1">${lastActive}</span>
+                                <span class="text-xs">آخر تحديث</span>
+                            </div>
+                        </div>
+
+                        <button onclick='openUserHistory("${uid}", ${JSON.stringify(profile)}, ${JSON.stringify(userHistory)})' class="mt-4 w-full bg-slate-800 hover:bg-slate-900 text-white py-2 rounded-lg font-bold transition flex items-center justify-center gap-2">
+                            <span>عرض السجلات</span> <i class="fa-solid fa-arrow-left"></i>
+                        </button>
+                    </div>
+                </div>
+                `;
+                grid.innerHTML += cardHTML;
+            });
+
+            document.getElementById('total-users').textContent = totalUsersCount;
+            document.getElementById('total-reports').textContent = totalReportsCount;
+        }
+
+        // 3. عرض تفاصيل السجل
+        function openUserHistory(uid, profile, history) {
+            const modal = document.getElementById('detailsModal');
+            const container = document.getElementById('user-history-container');
+            
+            // تعيين بيانات الرأس
+            const name = (profile.firstName && profile.lastName) ? `${profile.firstName} ${profile.lastName}` : 'مستخدم';
+            document.getElementById('modal-user-name').textContent = name;
+            document.getElementById('modal-user-phone').textContent = profile.phone || 'لا يوجد هاتف';
+
+            container.innerHTML = '';
+
+            const reports = Object.entries(history).sort((a, b) => b[0] - a[0]); // ترتيب من الأحدث للأقدم
+
+            if (reports.length === 0) {
+                container.innerHTML = `
+                    <div class="flex flex-col items-center justify-center py-20 text-gray-400">
+                        <i class="fa-solid fa-folder-open text-4xl mb-4"></i>
+                        <p>لا توجد سجلات عمل لهذا المستخدم حتى الآن.</p>
+                    </div>
+                `;
+            } else {
+                reports.forEach(([timestamp, data]) => {
+                    const dateObj = new Date(parseInt(timestamp));
+                    const dateStr = dateObj.toLocaleDateString('en-GB');
+                    const timeStr = dateObj.toLocaleTimeString('en-US', {hour: '2-digit', minute:'2-digit'});
+                    
+                    // حساب إجماليات التقرير
+                    const totalMoved = data.totalMoved || '0';
+                    const avgSpeed = data.avgSpeedTph || '0';
+                    const recordsList = data.data || [];
+
+                    let tableRows = '';
+                    recordsList.forEach(rec => {
+                        const truckBadge = rec.truck > 0 ? `<span class="bg-orange-100 text-orange-800 px-1 rounded text-[10px]">-${rec.truck}T 🚚</span>` : '';
+                        tableRows += `
+                            <tr class="border-b hover:bg-slate-50">
+                                <td class="p-2 text-center text-xs" dir="ltr">${new Date(rec.ts).toLocaleTimeString('en-US', {hour:'2-digit', minute:'2-digit'})}</td>
+                                <td class="p-2 text-center text-xs font-bold">${rec.silo}</td>
+                                <td class="p-2 text-center text-xs" dir="ltr">${rec.weight}</td>
+                                <td class="p-2 text-center text-xs ${parseFloat(rec.diff) > 0 ? 'text-green-600' : 'text-red-500'} font-bold" dir="ltr">${rec.diff} ${truckBadge}</td>
+                            </tr>
+                        `;
+                    });
+
+                    const reportCard = `
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="bg-slate-50 p-4 border-b flex justify-between items-center">
+                            <div>
+                                <span class="font-bold text-blue-600 ml-2"><i class="fa-regular fa-calendar"></i> ${dateStr}</span>
+                                <span class="text-xs text-gray-500">${timeStr}</span>
+                            </div>
+                            <div class="flex gap-3 text-sm">
+                                <span class="bg-blue-100 text-blue-800 px-2 py-1 rounded font-bold">المجموع: ${totalMoved} T</span>
+                                <span class="bg-purple-100 text-purple-800 px-2 py-1 rounded font-bold hidden md:inline">السرعة: ${avgSpeed} T/h</span>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-right">
+                                <thead class="bg-slate-100 text-gray-600 text-xs uppercase">
+                                    <tr>
+                                        <th class="p-2 text-center">الوقت</th>
+                                        <th class="p-2 text-center">الصومعة</th>
+                                        <th class="p-2 text-center">الوزن</th>
+                                        <th class="p-2 text-center">الفرق</th>
+                                    </tr>
+                                </thead>
+                                <tbody>${tableRows}</tbody>
+                            </table>
+                        </div>
+                    </div>
+                    `;
+                    container.innerHTML += reportCard;
+                });
+            }
+
+            modal.classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('detailsModal').classList.add('hidden');
+        }
+
+        // إغلاق النافذة عند الضغط خارجها
+        document.getElementById('detailsModal').addEventListener('click', (e) => {
+            if (e.target === document.getElementById('detailsModal')) closeModal();
+        });
+
+    </script>
+</body>
+</html>
